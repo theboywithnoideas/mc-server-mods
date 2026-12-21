@@ -1,9 +1,9 @@
 {
-  "version": "MCRPVP Duel 1.4.5, ServerWorlds-Fabric-1.1.3+26.3.jar",
+  "version": "v8: MCRPVP Duel 1.4.6 (custom kits, Select Kit editor)",
   "files": [
     {
-      "name": "MCRPVPDuel-Fabric-1.4.5+26.3.jar",
-      "sha256": "38b717f556e7b999a21af0053bbef4b7df4f960459e5686d67477f23b1e77f2a"
+      "name": "MCRPVPDuel-Fabric-1.4.6+26.3.jar",
+      "sha256": "3e62a5534f48c27c72f12cda02b4e50671046cb7c954b8277cc43382adea1181"
     },
     {
       "name": "ModSync-Fabric-1.0.0.jar",
