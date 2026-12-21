@@ -1,9 +1,9 @@
 {
-  "version": "v10: MCRPVP Duel 1.4.8 (6 custom kits)",
+  "version": "v11: MCRPVP Duel 1.4.9 (kit names, match summary, /duelkit, starter kits)",
   "files": [
     {
-      "name": "MCRPVPDuel-Fabric-1.4.8+26.3.jar",
-      "sha256": "d735b6c595a50b3aaad312db19f974226638d93fa806b745f1fa3afaa58c25ab"
+      "name": "MCRPVPDuel-Fabric-1.4.9+26.3.jar",
+      "sha256": "a6fbf5ee082cf58f3f7b712920aeb33718fffcc7230552802cc19e799e466ef0"
     },
     {
       "name": "ModSync-Fabric-1.0.0.jar",
