@@ -1,0 +1,17 @@
+{
+  "version": "v1",
+  "files": [
+    {
+      "name": "MCRPVPDuel-Fabric-1.3.1+26.3.jar",
+      "sha256": "56cd25640b507811d37ac0bbec099581cc56d9412109fc536ceb201e05a852e3"
+    },
+    {
+      "name": "ModSync-Fabric-1.0.0.jar",
+      "sha256": "13849d9578ae7daaebeb75d6e3da785899cc0383c410707ef974cdb748c619ab"
+    },
+    {
+      "name": "ServerWorlds-Fabric-1.1.1+26.3.jar",
+      "sha256": "89c858e8c861204bb7f03b890c6a2560a9c6da07abde6796559631e01cc4d494"
+    }
+  ]
+}

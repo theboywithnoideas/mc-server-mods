@@ -17,6 +17,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -34,7 +38,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Keeps jars in mods/ in sync with the assets of a GitHub release.
+ * Keeps jars in mods/ in sync with a folder of a GitHub repo, listed by its manifest.json.
  * Runs when the server starts (changes apply on the next start) and again when it stops,
  * so a single restart picks up anything published before it.
  */
@@ -79,11 +83,12 @@ public final class ModSync implements PreLaunchEntrypoint {
     static final class Config {
         boolean enabled = true;
         String repo = "theboywithnoideas/mc-server-mods";
-        String tag = "latest";
+        String branch = "main";
+        String path = "mods";
         String token = "";
         boolean checkOnStop = true;
         int timeoutSeconds = 30;
-        String apiBase = "https://api.github.com";
+        String rawBase = "https://raw.githubusercontent.com";
 
         static Config load(Path file) {
             Config c = new Config();
@@ -118,17 +123,16 @@ public final class ModSync implements PreLaunchEntrypoint {
         }
 
         int sync(String when) throws Exception {
-            String api = cfg.apiBase.replaceAll("/+$", "") + "/repos/" + cfg.repo + "/releases/"
-                    + ("latest".equals(cfg.tag) ? "latest" : "tags/" + cfg.tag);
-            HttpResponse<String> res = http.send(apiRequest(api, "application/vnd.github+json").build(),
-                    HttpResponse.BodyHandlers.ofString());
+            String base = cfg.rawBase.replaceAll("/+$", "") + "/" + cfg.repo + "/" + cfg.branch + "/"
+                    + (cfg.path.isBlank() ? "" : cfg.path.replaceAll("^/+|/+$", "") + "/");
+            HttpResponse<String> res = http.send(request(base + "manifest.json").build(), HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() != 200) {
-                throw new IOException("GitHub answered " + res.statusCode() + " for " + api
-                        + (res.statusCode() == 404 ? " (repo private or no release yet? set \"token\")" : ""));
+                throw new IOException("GitHub answered " + res.statusCode() + " for " + base + "manifest.json"
+                        + (res.statusCode() == 404 ? " (wrong repo/branch, or repo is private and \"token\" is empty)" : ""));
             }
-            JsonObject release = JsonParser.parseString(res.body()).getAsJsonObject();
-            String tagName = release.has("tag_name") ? release.get("tag_name").getAsString() : "?";
-            JsonArray assets = release.getAsJsonArray("assets");
+            JsonObject manifest = JsonParser.parseString(res.body()).getAsJsonObject();
+            String label = manifest.has("version") ? manifest.get("version").getAsString() : cfg.branch;
+            JsonArray files = manifest.getAsJsonArray("files");
 
             Map<String, List<Path>> installed = installedById();
             Files.createDirectories(mods);
@@ -136,17 +140,17 @@ public final class ModSync implements PreLaunchEntrypoint {
             Files.createDirectories(tmpDir);
             int changed = 0;
             try {
-                for (JsonElement el : assets) {
-                    JsonObject a = el.getAsJsonObject();
-                    String name = a.get("name").getAsString();
+                for (JsonElement el : files) {
+                    JsonObject f = el.getAsJsonObject();
+                    String name = f.get("name").getAsString();
                     if (!name.endsWith(".jar") || name.contains("/") || name.contains("\\") || name.startsWith(".")) continue;
-                    long size = a.get("size").getAsLong();
+                    String sha = f.get("sha256").getAsString().toLowerCase(Locale.ROOT);
                     Path target = mods.resolve(name);
-                    if (Files.exists(target) && Files.size(target) == size) continue; // already current
+                    if (Files.exists(target) && sha.equals(sha256(target))) continue; // already current
 
                     Path tmp = tmpDir.resolve(name + ".part");
-                    download(a.get("url").getAsString(), tmp);
-                    if (Files.size(tmp) != size) throw new IOException("size mismatch for " + name);
+                    download(base + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20"), tmp);
+                    if (!sha.equals(sha256(tmp))) throw new IOException("checksum mismatch for " + name + " (GitHub cache still updating? try again in a few minutes)");
                     String id = modId(tmp);
                     if (id == null) { LOG.warn("ModSync: {} is not a Fabric mod, skipped", name); Files.deleteIfExists(tmp); continue; }
 
@@ -155,28 +159,36 @@ public final class ModSync implements PreLaunchEntrypoint {
                         remove(old);
                     }
                     Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                    LOG.info("ModSync: installed {} ({}) from release {}", name, id, tagName);
+                    LOG.info("ModSync: installed {} ({}) from {}", name, id, label);
                     changed++;
                 }
             } finally {
                 deleteTree(tmpDir);
             }
-            if (changed == 0) LOG.info("ModSync: mods match release {} ({})", tagName, when);
+            if (changed == 0) LOG.info("ModSync: mods match {} ({})", label, when);
             return changed;
         }
 
-        private HttpRequest.Builder apiRequest(String url, String accept) {
+        private static String sha256(Path p) throws Exception {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = Files.newInputStream(p)) {
+                byte[] buf = new byte[65536];
+                for (int n; (n = in.read(buf)) > 0; ) md.update(buf, 0, n);
+            }
+            return HexFormat.of().formatHex(md.digest());
+        }
+
+        private HttpRequest.Builder request(String url) {
             HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(cfg.timeoutSeconds))
-                    .header("Accept", accept)
-                    .header("User-Agent", "ModSync-Fabric")
-                    .header("X-GitHub-Api-Version", "2022-11-28");
+                    .timeout(Duration.ofSeconds(Math.max(cfg.timeoutSeconds, 120)))
+                    .header("Cache-Control", "no-cache")
+                    .header("User-Agent", "ModSync-Fabric");
             if (cfg.token != null && !cfg.token.isBlank()) b.header("Authorization", "Bearer " + cfg.token.trim());
             return b;
         }
 
-        private void download(String assetApiUrl, Path out) throws Exception {
-            HttpRequest req = apiRequest(assetApiUrl, "application/octet-stream").build();
+        private void download(String url, Path out) throws Exception {
+            HttpRequest req = request(url).build();
             for (int hop = 0; hop < 5; hop++) {
                 HttpResponse<InputStream> r = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
                 int code = r.statusCode();
