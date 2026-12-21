@@ -1,9 +1,9 @@
 {
-  "version": "v8: MCRPVP Duel 1.4.6 (custom kits, Select Kit editor)",
+  "version": "v9: MCRPVP Duel 1.4.7 (/duel customs)",
   "files": [
     {
-      "name": "MCRPVPDuel-Fabric-1.4.6+26.3.jar",
-      "sha256": "3e62a5534f48c27c72f12cda02b4e50671046cb7c954b8277cc43382adea1181"
+      "name": "MCRPVPDuel-Fabric-1.4.7+26.3.jar",
+      "sha256": "776ead2fa2491cd8448f321947c317fa5ee51686257de31097bf37df292ce326"
     },
     {
       "name": "ModSync-Fabric-1.0.0.jar",
