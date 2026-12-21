@@ -1,5 +1,5 @@
 {
-  "version": "v3: Server Worlds 1.1.2, MCRPVP Duel 1.4.0",
+  "version": "v4: Server Worlds 1.1.3, MCRPVP Duel 1.4.0",
   "files": [
     {
       "name": "MCRPVPDuel-Fabric-1.4.0+26.3.jar",
@@ -10,8 +10,8 @@
       "sha256": "aed02515b3baef1a06c6bcc050182b69aa8248ee115b2ecde5e1d5a61994c345"
     },
     {
-      "name": "ServerWorlds-Fabric-1.1.2+26.3.jar",
-      "sha256": "ab4f7b51daf8f92f25ed356f75c6f5f948f12514409b3a22ec897c1f9ac9a394"
+      "name": "ServerWorlds-Fabric-1.1.3+26.3.jar",
+      "sha256": "2583ac683e06437aa57bcc0da349c21d2babcfee1f7b4962a6acad1fafb97850"
     }
   ]
 }
