@@ -32,6 +32,8 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -39,7 +41,7 @@ import java.util.zip.ZipFile;
 
 /**
  * Keeps jars in mods/ in sync with a folder of a GitHub repo, listed by its manifest.json.
- * Runs when the server starts (changes apply on the next start) and again when it stops,
+ * Downloads updates when the server starts and stops, and installs them when it stops,
  * so a single restart picks up anything published before it.
  */
 public final class ModSync implements PreLaunchEntrypoint {
@@ -57,24 +59,27 @@ public final class ModSync implements PreLaunchEntrypoint {
             LOG.warn("ModSync: set \"repo\" in config/modsync.json (owner/name)"); return;
         }
         Path mods = gameDir.resolve("mods");
-        int changed = run(cfg, mods, "startup");
-        if (changed > 0) LOG.warn("ModSync: {} mod(s) updated on disk. Restart the server again to load them.", changed);
-        if (cfg.checkOnStop) {
-            Thread hook = new Thread(() -> {
-                int n = run(cfg, mods, "shutdown");
-                if (n > 0) LOG.info("ModSync: {} mod(s) updated; they load on the next start.", n);
-            }, "ModSync-shutdown");
-            Runtime.getRuntime().addShutdownHook(hook);
-        }
+        // Loaded jars must stay in place while the server runs, so updates are only staged now
+        // and swapped in when the server stops.
+        int staged = run(() -> new Syncer(cfg, mods).stage("startup"), "startup");
+        if (staged > 0) LOG.info("ModSync: {} update(s) downloaded; they are installed when the server stops.", staged);
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            Syncer s = new Syncer(cfg, mods);
+            if (cfg.checkOnStop) run(() -> s.stage("shutdown"), "shutdown");
+            int n = run(s::apply, "install");
+            if (n > 0) LOG.info("ModSync: installed {} update(s); they load on the next start.", n);
+        }, "ModSync-shutdown"));
     }
 
-    /** Returns the number of jars added or replaced. Never throws. */
-    static int run(Config cfg, Path mods, String when) {
+    interface Step { int call() throws Exception; }
+
+    /** Never throws. */
+    static int run(Step step, String when) {
         synchronized (LOCK) {
             try {
-                return new Syncer(cfg, mods).sync(when);
+                return step.call();
             } catch (Throwable t) {
-                LOG.error("ModSync: update check failed ({}): {}", when, t.toString());
+                LOG.error("ModSync: {} step failed: {}", when, t.toString());
                 return 0;
             }
         }
@@ -111,18 +116,21 @@ public final class ModSync implements PreLaunchEntrypoint {
     static final class Syncer {
         private final Config cfg;
         private final Path mods;
+        private final Path pending;
         private final HttpClient http;
 
         Syncer(Config cfg, Path mods) {
             this.cfg = cfg;
             this.mods = mods;
+            this.pending = mods.resolve(".modsync-pending");
             this.http = HttpClient.newBuilder()
                     .connectTimeout(Duration.ofSeconds(cfg.timeoutSeconds))
                     .followRedirects(HttpClient.Redirect.NEVER)
                     .build();
         }
 
-        int sync(String when) throws Exception {
+        /** Downloads every jar that differs from mods/ into mods/.modsync-pending. Returns how many are pending. */
+        int stage(String when) throws Exception {
             String base = cfg.rawBase.replaceAll("/+$", "") + "/" + cfg.repo + "/" + cfg.branch + "/"
                     + (cfg.path.isBlank() ? "" : cfg.path.replaceAll("^/+|/+$", "") + "/");
             HttpResponse<String> res = http.send(request(base + "manifest.json").build(), HttpResponse.BodyHandlers.ofString());
@@ -132,41 +140,60 @@ public final class ModSync implements PreLaunchEntrypoint {
             }
             JsonObject manifest = JsonParser.parseString(res.body()).getAsJsonObject();
             String label = manifest.has("version") ? manifest.get("version").getAsString() : cfg.branch;
-            JsonArray files = manifest.getAsJsonArray("files");
 
-            Map<String, List<Path>> installed = installedById();
-            Files.createDirectories(mods);
-            Path tmpDir = mods.resolve(".modsync-tmp");
-            Files.createDirectories(tmpDir);
-            int changed = 0;
-            try {
-                for (JsonElement el : files) {
-                    JsonObject f = el.getAsJsonObject();
-                    String name = f.get("name").getAsString();
-                    if (!name.endsWith(".jar") || name.contains("/") || name.contains("\\") || name.startsWith(".")) continue;
-                    String sha = f.get("sha256").getAsString().toLowerCase(Locale.ROOT);
-                    Path target = mods.resolve(name);
-                    if (Files.exists(target) && sha.equals(sha256(target))) continue; // already current
+            Files.createDirectories(pending);
+            Set<String> wanted = new HashSet<>();
+            int count = 0;
+            for (JsonElement el : manifest.getAsJsonArray("files")) {
+                JsonObject f = el.getAsJsonObject();
+                String name = f.get("name").getAsString();
+                if (!name.endsWith(".jar") || name.contains("/") || name.contains("\\") || name.startsWith(".")) continue;
+                String sha = f.get("sha256").getAsString().toLowerCase(Locale.ROOT);
+                Path target = mods.resolve(name);
+                if (Files.exists(target) && sha.equals(sha256(target))) continue; // already current
+                wanted.add(name);
+                Path staged = pending.resolve(name);
+                if (Files.exists(staged) && sha.equals(sha256(staged))) { count++; continue; }
 
-                    Path tmp = tmpDir.resolve(name + ".part");
-                    download(base + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20"), tmp);
-                    if (!sha.equals(sha256(tmp))) throw new IOException("checksum mismatch for " + name + " (GitHub cache still updating? try again in a few minutes)");
-                    String id = modId(tmp);
-                    if (id == null) { LOG.warn("ModSync: {} is not a Fabric mod, skipped", name); Files.deleteIfExists(tmp); continue; }
-
-                    for (Path old : installed.getOrDefault(id, List.of())) {
-                        if (old.getFileName().toString().equals(name)) continue;
-                        remove(old);
-                    }
-                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                    LOG.info("ModSync: installed {} ({}) from {}", name, id, label);
-                    changed++;
+                Path tmp = pending.resolve(name + ".part");
+                download(base + URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20"), tmp);
+                if (!sha.equals(sha256(tmp))) {
+                    Files.deleteIfExists(tmp);
+                    throw new IOException("checksum mismatch for " + name + " (GitHub cache still updating? it retries on the next start/stop)");
                 }
-            } finally {
-                deleteTree(tmpDir);
+                if (modId(tmp) == null) { LOG.warn("ModSync: {} is not a Fabric mod, skipped", name); Files.deleteIfExists(tmp); continue; }
+                Files.move(tmp, staged, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                LOG.info("ModSync: downloaded {} from {} ({})", name, label, when);
+                count++;
             }
-            if (changed == 0) LOG.info("ModSync: mods match {} ({})", label, when);
-            return changed;
+            // Drop staged files the manifest no longer asks for.
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(pending)) {
+                for (Path p : ds) if (!wanted.contains(p.getFileName().toString())) Files.deleteIfExists(p);
+            }
+            if (count == 0) LOG.info("ModSync: mods match {} ({})", label, when);
+            return count;
+        }
+
+        /** Moves staged jars into mods/, removing older jars with the same mod id. Run only at shutdown. */
+        int apply() throws Exception {
+            if (!Files.isDirectory(pending)) return 0;
+            Map<String, List<Path>> installed = installedById();
+            int n = 0;
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(pending, "*.jar")) {
+                for (Path staged : ds) {
+                    String name = staged.getFileName().toString();
+                    String id = modId(staged);
+                    if (id == null) continue;
+                    for (Path old : installed.getOrDefault(id, List.of())) {
+                        if (!old.getFileName().toString().equals(name)) remove(old);
+                    }
+                    Files.move(staged, mods.resolve(name), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                    LOG.info("ModSync: installed {} ({})", name, id);
+                    n++;
+                }
+            }
+            deleteTree(pending);
+            return n;
         }
 
         private static String sha256(Path p) throws Exception {
