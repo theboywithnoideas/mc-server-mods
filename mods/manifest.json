@@ -1,9 +1,9 @@
 {
-  "version": "MCRPVP Duel 1.4.3, ServerWorlds-Fabric-1.1.3+26.3.jar",
+  "version": "MCRPVP Duel 1.4.4, ServerWorlds-Fabric-1.1.3+26.3.jar",
   "files": [
     {
-      "name": "MCRPVPDuel-Fabric-1.4.3+26.3.jar",
-      "sha256": "5f803ab5e467fb5e537c8f642276bb75533839c29f611faa5bc43d8ccc2c4a87"
+      "name": "MCRPVPDuel-Fabric-1.4.4+26.3.jar",
+      "sha256": "99b3f1d1258ff74db9bb3a28583fbc9e1dcd01541dad567ce94911bf541d9db8"
     },
     {
       "name": "ModSync-Fabric-1.0.0.jar",
