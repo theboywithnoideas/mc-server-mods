@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "modsync",
+  "version": "1.0.0",
+  "name": "ModSync",
+  "description": "Keeps mods/ in sync with the latest GitHub release. Updates apply on restart.",
+  "authors": ["ichi"],
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "preLaunch": ["com.modsync.ModSync"] },
+  "depends": { "fabricloader": ">=0.15.0", "java": ">=21" }
+}
