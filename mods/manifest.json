@@ -1,9 +1,9 @@
 {
-  "version": "v14: MCRPVP Duel 1.5.2 (totems work)",
+  "version": "Duel 1.6.0: grass 50x50/100x100 arenas + map picker",
   "files": [
     {
-      "name": "MCRPVPDuel-Fabric-1.5.2+26.3.jar",
-      "sha256": "8c3bae16330d3b9d8093c3f946f5b2ea067d9e6f34e925712e5852e5a02bc459"
+      "name": "MCRPVPDuel-Fabric-1.6.0+26.3.jar",
+      "sha256": "f3a40e67036ce68be72304963299f6da6655af2b85f056130147aa9e1c576f63"
     },
     {
       "name": "ModSync-Fabric-1.0.0.jar",
