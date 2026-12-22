@@ -1,9 +1,9 @@
 {
-  "version": "v12: MCRPVP Duel 1.5.0 (editable Vanilla kits)",
+  "version": "v13: MCRPVP Duel 1.5.1 (fix Floodgate config clash)",
   "files": [
     {
-      "name": "MCRPVPDuel-Fabric-1.5.0+26.3.jar",
-      "sha256": "1d77108ae5dc8c9d0f6167a44bca697c2bb6f0102140b3d2cdf203a3aa50a8ed"
+      "name": "MCRPVPDuel-Fabric-1.5.1+26.3.jar",
+      "sha256": "4ae70125caa40c2da779184760496205defc0837333faa8aed46e9cb23f03e67"
     },
     {
       "name": "ModSync-Fabric-1.0.0.jar",
