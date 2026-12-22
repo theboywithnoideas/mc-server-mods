@@ -1,9 +1,9 @@
 {
-  "version": "v13: MCRPVP Duel 1.5.1 (fix Floodgate config clash)",
+  "version": "v14: MCRPVP Duel 1.5.2 (totems work)",
   "files": [
     {
-      "name": "MCRPVPDuel-Fabric-1.5.1+26.3.jar",
-      "sha256": "4ae70125caa40c2da779184760496205defc0837333faa8aed46e9cb23f03e67"
+      "name": "MCRPVPDuel-Fabric-1.5.2+26.3.jar",
+      "sha256": "8c3bae16330d3b9d8093c3f946f5b2ea067d9e6f34e925712e5852e5a02bc459"
     },
     {
       "name": "ModSync-Fabric-1.0.0.jar",
