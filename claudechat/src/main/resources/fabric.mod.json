@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "claudechat",
+  "version": "${version}",
+  "name": "Claude Chat",
+  "description": "Start a chat message with \"claude\" and Claude answers in chat.",
+  "authors": ["ichi"],
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["com.claudechat.ClaudeChat"] },
+  "depends": { "fabricloader": ">=0.18.0", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+}

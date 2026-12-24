@@ -14,3 +14,12 @@ The server runs **ModSync** (its source is in `modsync/`). When the server start
 - `path`: folder in the repo holding the jars and manifest
 - `token`: only needed if the repo is private
 - `enabled`: `false` turns ModSync off
+
+## Claude Chat (`claudechat/`)
+Chat messages that start with "claude" are answered in chat by the Claude API. Settings are in `config/claudechat.json` on the server, which is created on the first start:
+- `apiKey`: an Anthropic API key. Without one the mod does nothing. **Never commit it here, this repo is public.**
+- `model`, `effort`, `cooldownSeconds` (per player), `dailyLimitUsd`, `maxReplyChars`, `memoryMessages`, `memoryMinutes`, `extraInstructions`
+- `inputPrice`, `outputPrice`: USD per million tokens, only needed for models the mod doesn't know (0 = built in)
+
+After editing it, run `/claudechat reload` (ops and console). `/claudechat status` shows today's spending.
+Only messages that start with "claude" and the names of the online players are sent to Anthropic.

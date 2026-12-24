@@ -1,2 +1,5 @@
 modsync/out/
 modsync/*.jar
+claudechat/.gradle/
+claudechat/build/
+claudechat/run/

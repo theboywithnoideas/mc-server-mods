@@ -1,6 +1,10 @@
 {
-  "version": "Duel 1.6.0: grass 50x50/100x100 arenas + map picker",
+  "version": "Claude Chat 1.0.0: type claude in chat",
   "files": [
+    {
+      "name": "ClaudeChat-Fabric-1.0.0+26.3.jar",
+      "sha256": "9da310881aa3411fa5d46abfe7f229ecfe05f6241764623a4923ea01cb4de149"
+    },
     {
       "name": "MCRPVPDuel-Fabric-1.6.0+26.3.jar",
       "sha256": "f3a40e67036ce68be72304963299f6da6655af2b85f056130147aa9e1c576f63"
