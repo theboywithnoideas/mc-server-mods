@@ -3,3 +3,6 @@ modsync/*.jar
 claudechat/.gradle/
 claudechat/build/
 claudechat/run/
+supplydrop/.gradle/
+supplydrop/build/
+supplydrop/run/

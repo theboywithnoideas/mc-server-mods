@@ -1,5 +1,5 @@
 {
-  "version": "AI Chat 2.0.0: free Gemini instead of paid Claude",
+  "version": "Supply Drop 2.0.0: loot barrel every 15 minutes in survival",
   "files": [
     {
       "name": "ClaudeChat-Fabric-2.0.0+26.3.jar",
@@ -16,6 +16,10 @@
     {
       "name": "ServerWorlds-Fabric-1.1.3+26.3.jar",
       "sha256": "2583ac683e06437aa57bcc0da349c21d2babcfee1f7b4962a6acad1fafb97850"
+    },
+    {
+      "name": "SupplyDrop-Fabric-2.0.0+26.3.jar",
+      "sha256": "42b9472ae6c28d5edde40e0f80fa69567b492ee0cd6997413bfef85b9648a1ac"
     }
   ]
 }
