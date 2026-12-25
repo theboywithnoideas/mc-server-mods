@@ -23,3 +23,12 @@ Chat messages that start with "claude" or "gemini" are answered in chat by Googl
 After editing it, run `/claudechat reload` (ops and console). `/claudechat status` shows today's question count. Daily limits reset at midnight Pacific time.
 
 On the free tier Google may use the questions and answers to improve its products, and people may read them. Only messages that start with "claude" or "gemini" are sent, with labels like "Player 1" instead of names, and players are told on their first question. Google's [terms](https://ai.google.dev/gemini-api/terms) don't allow use by under-18s, or the free tier for users in the EEA, UK or Switzerland.
+
+## Supply Drop (`supplydrop/`)
+While at least 2 people play in the survival world, a barrel of random loot falls every 15 minutes at a spot about equally far from everyone, within 1,000 blocks. It lands a minute after the announcement and disappears 10 minutes later with whatever is left in it. The timer pauses while fewer than 2 people are on.
+
+- `/supplydrop` shows where the drop is or when the next one comes (everyone). `/supplydrop now`, `cancel` and `reload` are for ops.
+- Settings and the loot table are in `config/supplydrop.json` on the server, created on the first start. `worlds` lists the worlds that get drops.
+- If everyone is too far apart to share a drop, it lands halfway between the two closest players.
+
+The idea and the falling barrel come from lordzik's Supply Drop for 1.21.11 (CC0). The code is new.
