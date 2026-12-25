@@ -1,9 +1,9 @@
 {
-  "version": "Claude Chat 1.0.0: type claude in chat",
+  "version": "AI Chat 2.0.0: free Gemini instead of paid Claude",
   "files": [
     {
-      "name": "ClaudeChat-Fabric-1.0.0+26.3.jar",
-      "sha256": "9da310881aa3411fa5d46abfe7f229ecfe05f6241764623a4923ea01cb4de149"
+      "name": "ClaudeChat-Fabric-2.0.0+26.3.jar",
+      "sha256": "988d41a1f3d3a9a01873f1c997c42bd519b684845a361355b88e37ed1847f8fa"
     },
     {
       "name": "MCRPVPDuel-Fabric-1.6.0+26.3.jar",

@@ -15,11 +15,11 @@ The server runs **ModSync** (its source is in `modsync/`). When the server start
 - `token`: only needed if the repo is private
 - `enabled`: `false` turns ModSync off
 
-## Claude Chat (`claudechat/`)
-Chat messages that start with "claude" are answered in chat by the Claude API. Settings are in `config/claudechat.json` on the server, which is created on the first start:
-- `apiKey`: an Anthropic API key. Without one the mod does nothing. **Never commit it here, this repo is public.**
-- `model`, `effort`, `cooldownSeconds` (per player), `dailyLimitUsd`, `maxReplyChars`, `memoryMessages`, `memoryMinutes`, `extraInstructions`
-- `inputPrice`, `outputPrice`: USD per million tokens, only needed for models the mod doesn't know (0 = built in)
+## AI Chat (`claudechat/`)
+Chat messages that start with "claude" or "gemini" are answered in chat by Google Gemini, on the free tier of the Gemini API. Settings are in `config/claudechat.json` on the server, which is created on the first start:
+- `apiKey`: a [Google AI Studio](https://aistudio.google.com/apikey) key from a project **without billing**, so it can't cost anything. Without a key the mod does nothing. **Never commit it here, this repo is public.**
+- `model`, `fallbackModel` (used when the first is out of free requests), `cooldownSeconds` (per player), `dailyQuestions`, `maxReplyChars`, `maxTokens`, `memoryMessages`, `memoryMinutes`, `extraInstructions`
 
-After editing it, run `/claudechat reload` (ops and console). `/claudechat status` shows today's spending.
-Only messages that start with "claude" and the names of the online players are sent to Anthropic.
+After editing it, run `/claudechat reload` (ops and console). `/claudechat status` shows today's question count. Daily limits reset at midnight Pacific time.
+
+On the free tier Google may use the questions and answers to improve its products, and people may read them. Only messages that start with "claude" or "gemini" are sent, with labels like "Player 1" instead of names, and players are told on their first question. Google's [terms](https://ai.google.dev/gemini-api/terms) don't allow use by under-18s, or the free tier for users in the EEA, UK or Switzerland.

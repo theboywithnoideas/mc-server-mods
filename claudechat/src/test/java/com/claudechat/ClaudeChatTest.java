@@ -18,7 +18,8 @@ class ClaudeChatTest {
       assertEquals("hi", ChatText.question("  Claude, hi"));
       assertEquals("hi", ChatText.question("@CLAUDE: hi"));
       assertEquals("", ChatText.question("claude?"));
-      for (String no : List.of("claudes base is cool", "claude's base", "i like claude", "claudette hi", "claude_fan joined", "")) {
+      assertEquals("hi", ChatText.question("Gemini hi"));
+      for (String no : List.of("geminis", "claudes base is cool", "claude's base", "i like claude", "claudette hi", "claude_fan joined", "")) {
          assertNull(ChatText.question(no), no);
       }
    }
@@ -31,53 +32,59 @@ class ClaudeChatTest {
       assertTrue(ChatText.clean("😀".repeat(100), 51).length() <= 51);
    }
 
-   @Test void budgetHoldsAcrossRestartsAndResetsDaily() throws IOException {
+   @Test void countHoldsAcrossRestartsAndResetsDaily() throws IOException {
       Path f = dir.resolve("u.json");
       LocalDate[] day = {LocalDate.of(2026, 1, 1)};
-      Budget b = new Budget(f, () -> day[0]);
-      Budget.Booking first = b.book(0.4, 0.5);
-      assertNotNull(first);
-      assertNull(b.book(0.2, 0.5));
-      b.settle(first, 0.1, true);
-      Budget again = new Budget(f, () -> day[0]);
-      assertEquals(0.1, again.spent(), 1e-9);
-      assertEquals(1, again.answers());
-      Budget.Booking late = again.book(0.3, 0.5);
+      DailyCount c = new DailyCount(f, () -> day[0]);
+      assertTrue(c.take(2));
+      assertTrue(c.take(2));
+      DailyCount again = new DailyCount(f, () -> day[0]);
+      assertFalse(again.take(2));
       day[0] = day[0].plusDays(1);
-      again.settle(late, 0.3, true);
-      assertEquals(0, again.spent(), 1e-9);
+      assertTrue(again.take(2));
+      assertEquals(1, again.count());
    }
 
-   @Test void damagedUsageFileBlocksSpending() throws IOException {
+   @Test void damagedUsageFileBlocks() throws IOException {
       Path f = Files.writeString(dir.resolve("u.json"), "{oops");
-      assertThrows(IOException.class, () -> new Budget(f, LocalDate::now).book(0.01, 1));
+      assertThrows(IOException.class, () -> new DailyCount(f, LocalDate::now).take(1));
    }
 
-   @Test void configDefaultsAndPrices() throws IOException {
+   @Test void configDefaultsAndKeys() throws IOException {
       Path f = dir.resolve("c.json");
       ChatConfig c = ChatConfig.load(f);
       assertFalse(c.hasUsableKey());
-      assertEquals("claude-haiku-5-5", c.model);
-      assertEquals(0.10, c.inputPrice);
-      Files.writeString(f, "{\"apiKey\": \" sk-ant-test_123 \", \"model\": \"claude-new\"}");
+      assertEquals("gemini-3.5-flash-lite", c.model);
+      Files.writeString(f, "{\"apiKey\": \" AQ.Ab_test-123 \", \"model\": \"claude-haiku-5-5\"}");
       c = ChatConfig.load(f);
       assertTrue(c.hasUsableKey());
-      assertEquals(50, c.outputPrice);
-      assertEquals(10, c.cooldownSeconds);
+      assertEquals("gemini-3.5-flash-lite", c.model);
+      c.apiKey = "sk-ant-test_123";
+      assertFalse(c.hasUsableKey());
    }
 
    @Test void brokenConfigIsKeptAndNotQuoted() throws IOException {
-      Path f = Files.writeString(dir.resolve("c.json"), "{\"apiKey\": sk-ant-secret oops");
+      Path f = Files.writeString(dir.resolve("c.json"), "{\"apiKey\": AQ.secret oops");
       IOException e = assertThrows(IOException.class, () -> ChatConfig.load(f));
       assertFalse(e.toString().contains("secret"));
       assertTrue(Files.readString(f).contains("secret"));
    }
 
-   @Test void parsesPastThinkingBlocks() throws IOException {
-      ChatConfig c = ChatConfig.load(dir.resolve("c.json"));
-      ClaudeApi.Answer a = ClaudeApi.parse(c, "{\"content\":[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"x\"},"
-            + "{\"type\":\"text\",\"text\":\"hey\"}],\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":200}}");
-      assertEquals("hey", a.text());
-      assertEquals(0.0002, a.usd(), 1e-9);
+   @Test void parsesAnswers() {
+      GeminiApi.Answer a = GeminiApi.parse("{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":["
+            + "{\"text\":\"hmm\",\"thought\":true},{\"text\":\"hey\",\"thoughtSignature\":\"x\"}]},\"finishReason\":\"STOP\"}]}");
+      assertEquals(new GeminiApi.Answer("hey", false), a);
+      assertTrue(GeminiApi.parse("{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}").blocked());
+      assertTrue(GeminiApi.parse("{\"candidates\":[{\"finishReason\":\"SAFETY\"}]}").blocked());
+      assertEquals(new GeminiApi.Answer("", false), GeminiApi.parse("{\"candidates\":[{\"content\":{},\"finishReason\":\"MAX_TOKENS\"}]}"));
+   }
+
+   @Test void sortsErrors() {
+      String e = "{\"error\":{\"code\":0,\"message\":\"m\",\"status\":\"%s\",\"details\":[{\"x\":\"%s\"}]}}";
+      assertEquals(GeminiApi.Problem.KEY, GeminiApi.error("m", 400, e.formatted("INVALID_ARGUMENT", "API_KEY_INVALID")).problem);
+      assertEquals(GeminiApi.Problem.REGION, GeminiApi.error("m", 400, e.formatted("FAILED_PRECONDITION", "")).problem);
+      assertEquals(GeminiApi.Problem.DAILY_LIMIT,
+            GeminiApi.error("m", 429, e.formatted("RESOURCE_EXHAUSTED", "GenerateRequestsPerDayPerProjectPerModel-FreeTier")).problem);
+      assertEquals(GeminiApi.Problem.RATE_LIMIT, GeminiApi.error("m", 429, "<html>").problem);
    }
 }

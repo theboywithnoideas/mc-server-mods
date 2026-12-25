@@ -3,14 +3,14 @@ package com.claudechat;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Decides which chat messages are for Claude, and makes replies safe to show in chat. */
+/** Decides which chat messages are for the bot, and makes replies safe to show in chat. */
 final class ChatText {
    private static final Pattern TRIGGER =
-         Pattern.compile("^\\s*@?claude(?![\\p{L}\\p{N}_'’-])[\\s,:;.!?]*(.*)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+         Pattern.compile("^\\s*@?(?:claude|gemini)(?![\\p{L}\\p{N}_'’-])[\\s,:;.!?]*(.*)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
    private ChatText() {}
 
-   /** The question, "" for a bare "claude", or null when the message isn't for Claude. */
+   /** The question, "" for a bare "claude", or null when the message isn't for the bot. */
    static String question(String message) {
       Matcher m = TRIGGER.matcher(message);
       return m.matches() ? m.group(1).strip() : null;
