@@ -23,3 +23,15 @@ Chat messages that start with "claude" or "gemini" are answered in chat by Googl
 After editing it, run `/claudechat reload` (ops and console). `/claudechat status` shows today's question count. Daily limits reset at midnight Pacific time.
 
 On the free tier Google may use the questions and answers to improve its products, and people may read them. Only messages that start with "claude" or "gemini" are sent, with labels like "Player 1" instead of names, and players are told on their first question. Google's [terms](https://ai.google.dev/gemini-api/terms) don't allow use by under-18s, or the free tier for users in the EEA, UK or Switzerland.
+
+## Supply Drop (`supplydrop/`)
+While at least 2 people play in the survival world, a barrel of random loot falls every 15 minutes at a spot about equally far from everyone, within 1,000 blocks. It lands a minute after the announcement and disappears 10 minutes later with whatever is left in it. The timer pauses while fewer than 2 people are on.
+
+- `/supplydrop` shows where the drop is or when the next one comes (everyone). `/supplydrop now`, `cancel` and `reload` are for ops.
+- Settings and the loot table are in `config/supplydrop.json` on the server, created on the first start. `worlds` lists the worlds that get drops.
+- About a third of the drops are the normal mix. The rest are themed, with their own announcement and that structure's real chest loot plus a few diamonds and golden apples: End ship, ancient city, trial chamber, mansion, desert temple, buried treasure, stronghold, jungle temple and pillager outpost. `/supplydrop now <theme>` picks one.
+- About 1 in 20 is **ultra rare** (bastion treasure, Nether fortress or heavy core, always with netherite and an enchanted golden apple). It lands locked. The first player to reach it starts a 10 minute countdown that runs while anyone in survival mode is within 24 blocks, then it opens for whoever is there. It disappears if nobody is near for 10 minutes. `/supplydrop ultra` starts one, `/supplydrop unlock` skips the countdown (ops).
+- `themes` in the config sets how often each comes up (`weight`) and what's in it. `neverDrop` keeps elytra, maces and heavy cores out of every drop, except the heavy core in its own ultra-rare drop.
+- If everyone is too far apart to share a drop, it lands halfway between the two closest players.
+
+The idea and the falling barrel come from lordzik's Supply Drop for 1.21.11 (CC0). The code is new.

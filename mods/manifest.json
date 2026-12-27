@@ -1,5 +1,5 @@
 {
-  "version": "Server Worlds 1.1.4: nether portals work in custom survival worlds",
+  "version": "Supply Drop 2.1.0: structure loot themes and ultra-rare guarded drops",
   "files": [
     {
       "name": "ClaudeChat-Fabric-2.0.0+26.3.jar",
@@ -16,6 +16,10 @@
     {
       "name": "ServerWorlds-Fabric-1.1.4+26.3.jar",
       "sha256": "9546b4b1b6c5f20722089a50b0273949fbccca6e6543be8406760a80d46b2327"
+    },
+    {
+      "name": "SupplyDrop-Fabric-2.1.0+26.3.jar",
+      "sha256": "1a2decd67c278dd4db4d126719a7f19862f0c17f1beb4b8b71a3ab1c0087c664"
     }
   ]
 }

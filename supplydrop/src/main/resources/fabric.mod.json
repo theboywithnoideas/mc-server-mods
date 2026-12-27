@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "supply-drop",
+  "version": "${version}",
+  "name": "Supply Drop",
+  "description": "Drops a barrel of random loot at a fair spot between the online survival players every 15 minutes.",
+  "authors": ["ichi"],
+  "contributors": ["lordzik (original 1.21.11 Supply Drop, CC0)"],
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["com.supplydrop.SupplyDrop"] },
+  "depends": { "fabricloader": ">=0.18.0", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+}
