@@ -29,6 +29,9 @@ While at least 2 people play in the survival world, a barrel of random loot fall
 
 - `/supplydrop` shows where the drop is or when the next one comes (everyone). `/supplydrop now`, `cancel` and `reload` are for ops.
 - Settings and the loot table are in `config/supplydrop.json` on the server, created on the first start. `worlds` lists the worlds that get drops.
+- About a third of the drops are the normal mix. The rest are themed, with their own announcement and that structure's real chest loot plus a few diamonds and golden apples: End ship, ancient city, trial chamber, mansion, desert temple, buried treasure, stronghold, jungle temple and pillager outpost. `/supplydrop now <theme>` picks one.
+- About 1 in 20 is **ultra rare** (bastion treasure, Nether fortress or heavy core, always with netherite and an enchanted golden apple). It lands locked. The first player to reach it starts a 10 minute countdown that runs while anyone in survival mode is within 24 blocks, then it opens for whoever is there. It disappears if nobody is near for 10 minutes. `/supplydrop ultra` starts one, `/supplydrop unlock` skips the countdown (ops).
+- `themes` in the config sets how often each comes up (`weight`) and what's in it. `neverDrop` keeps elytra, maces and heavy cores out of every drop, except the heavy core in its own ultra-rare drop.
 - If everyone is too far apart to share a drop, it lands halfway between the two closest players.
 
 The idea and the falling barrel come from lordzik's Supply Drop for 1.21.11 (CC0). The code is new.

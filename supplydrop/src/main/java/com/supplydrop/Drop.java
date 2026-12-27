@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
@@ -11,6 +12,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,10 +36,10 @@ import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 
 /** One supply drop: looks for a landing spot, falls, sits there to be looted, then disappears. */
 final class Drop {
-   static final String NAME = "Supply Drop";
    private static final int FALL_HEIGHT = 60;
    private static final int CHUNK_TIMEOUT_TICKS = 20 * 30;
    private static final TicketType TICKET = new TicketType(TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING);
@@ -42,6 +48,8 @@ final class Drop {
 
    final ServerLevel level;
    private final DropConfig config;
+   final DropConfig.Theme theme;
+   private final TextColor color;
    private final List<DropSpot.Point> candidates;
    private final Map<UUID, ServerBossEvent> bars = new HashMap<>();
    Phase phase = Phase.SEARCHING;
@@ -56,10 +64,17 @@ final class Drop {
    private int topY;
    private ArmorStand label;
    private String firstOpener;
+   /** Ultra-rare drops only: guard time still to go, and whether someone has reached the drop yet. */
+   private int guardLeft;
+   private boolean guardStarted;
+   private boolean guarded;
 
-   Drop(ServerLevel level, DropConfig config, List<DropSpot.Point> candidates) {
+   Drop(ServerLevel level, DropConfig config, DropConfig.Theme theme, List<DropSpot.Point> candidates) {
       this.level = level;
       this.config = config;
+      this.theme = theme;
+      this.guardLeft = (int)(theme.guardMinutes * 60 * 20);
+      this.color = TextColor.parseColor(theme.color == null ? "gold" : theme.color).result().orElse(TextColor.fromLegacyFormat(ChatFormatting.GOLD));
       this.candidates = candidates;
    }
 
@@ -160,13 +175,36 @@ final class Drop {
       phase = Phase.FALLING;
       ticks = 0;
       SupplyDrop.saveState();
-      SupplyDrop.LOGGER.info("Supply drop heading for {} in {}", pos.toShortString(), level.dimension().identifier());
+      SupplyDrop.LOGGER.info("{} heading for {} in {}", theme.name, pos.toShortString(), level.dimension().identifier());
       for (ServerPlayer p : level.players()) {
-         p.sendSystemMessage(Component.literal("Supply drop incoming! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+         p.sendSystemMessage(ultraTag().append(Component.literal(theme.announcement + " ").withStyle(s -> s.withColor(color).withBold(true))
             .append(plain("It lands in " + DropSpot.clock(fallTicks()) + " at ", ChatFormatting.YELLOW))
             .append(plain(coords(), ChatFormatting.WHITE))
-            .append(plain(", " + distance(p) + " blocks " + direction(p) + " of you.", ChatFormatting.YELLOW)));
-         sound(p, SoundEvents.PLAYER_LEVELUP, 0.7f);
+            .append(plain(", " + distance(p) + " blocks " + direction(p) + " of you.", ChatFormatting.YELLOW))));
+         if (theme.special()) {
+            p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 60, 20));
+            p.connection.send(new ClientboundSetSubtitleTextPacket(theme.ultraRare() ? plain(theme.name, color) : plain(theme.announcement, ChatFormatting.WHITE)));
+            p.connection.send(new ClientboundSetTitleTextPacket(theme.ultraRare() ? plain("ULTRA RARE DROP", ChatFormatting.RED) : plain(theme.name, color)));
+            sound(p, SoundEvents.ENDER_DRAGON_GROWL, 1f);
+         } else {
+            sound(p, SoundEvents.PLAYER_LEVELUP, 0.7f);
+         }
+      }
+      if (theme.ultraRare()) tellOtherWorlds(ultraNews(theme.announcement + " It lands in " + DropSpot.clock(fallTicks()) + " at"));
+   }
+
+   private Component ultraNews(String text) {
+      return ultraTag().append(plain(text + " ", ChatFormatting.YELLOW)).append(plain(coords(), ChatFormatting.WHITE)).append(plain(" in the survival world.", ChatFormatting.YELLOW));
+   }
+
+   private MutableComponent ultraTag() {
+      return theme.ultraRare() ? Component.literal("ULTRA RARE DROP! ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD) : Component.empty();
+   }
+
+   /** Ultra-rare drops are worth leaving the hub for, so players in other worlds hear about them too. */
+   private void tellOtherWorlds(Component text) {
+      for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
+         if (p.level() != level) p.sendSystemMessage(text);
       }
    }
 
@@ -205,7 +243,7 @@ final class Drop {
          // Someone built on the spot while it was falling: land on top instead.
          BlockPos up = ground(landing);
          if (up == null) {
-            broadcast(plain("The supply drop had nowhere to land.", ChatFormatting.RED));
+            broadcast(plain("The " + what() + " had nowhere to land.", ChatFormatting.RED));
             finish();
             return;
          }
@@ -218,13 +256,7 @@ final class Drop {
          finish();
          return;
       }
-      List<Integer> slots = new ArrayList<>();
-      for (int i = 0; i < box.getContainerSize(); i++) slots.add(i);
-      for (ItemStack stack : Loot.roll(config.loot, level.registryAccess(), level.getRandom())) {
-         if (slots.isEmpty()) break;
-         box.setItem(slots.remove(level.getRandom().nextInt(slots.size())), stack);
-      }
-      box.setChanged();
+      if (!locked()) fill(box); // a locked barrel stays empty, so blowing it up gains nothing
       label = new ArmorStand(level, landing.getX() + 0.5, landing.getY() + 1.3, landing.getZ() + 0.5) {
          @Override
          public boolean shouldBeSaved() {
@@ -237,14 +269,97 @@ final class Drop {
       // Marker: no hitbox, so it can't get in the way of clicking the barrel.
       label.getEntityData().set(ArmorStand.DATA_CLIENT_FLAGS, (byte)ArmorStand.CLIENT_FLAG_MARKER);
       label.setCustomNameVisible(true);
-      label.setCustomName(plain(NAME, ChatFormatting.GOLD));
+      label.setCustomName(plain(theme.name, color));
       level.addFreshEntity(label);
       phase = Phase.LANDED;
       ticks = 0;
       level.playSound(null, landing, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 1f, 0.8f);
-      broadcast(Component.literal("The supply drop has landed! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
-         .append(plain(coords(), ChatFormatting.WHITE)).append(plain(". Gone in " + DropSpot.clock(sitTicks()) + ".", ChatFormatting.YELLOW)));
+      if (theme.ultraRare()) {
+         broadcast(ultraTag().append(plain("The " + what() + " has landed at ", ChatFormatting.YELLOW)).append(plain(coords(), ChatFormatting.WHITE))
+            .append(plain(", but it's locked. The first player to reach it starts a " + DropSpot.clock(guardLeft) + " countdown. Guard it, then the loot is yours!", ChatFormatting.YELLOW)));
+      } else {
+         broadcast(Component.literal("The " + what() + " has landed! ").withStyle(s -> s.withColor(color).withBold(true))
+            .append(plain(coords(), ChatFormatting.WHITE)).append(plain(". Gone in " + DropSpot.clock(sitTicks()) + ".", ChatFormatting.YELLOW)));
+      }
       for (ServerPlayer p : level.players()) sound(p, SoundEvents.PLAYER_LEVELUP, 1.2f);
+   }
+
+   private void fill(BarrelBlockEntity box) {
+      box.clearContent();
+      List<Integer> slots = new ArrayList<>();
+      for (int i = 0; i < box.getContainerSize(); i++) slots.add(i);
+      for (ItemStack stack : Loot.fill(config, theme, level, landing)) {
+         if (slots.isEmpty()) break;
+         box.setItem(slots.remove(level.getRandom().nextInt(slots.size())), stack);
+      }
+      box.setChanged();
+   }
+
+   // ------------------------------------------------------------------ ultra-rare: guard it until it unlocks
+
+   boolean locked() {
+      return guardLeft > 0;
+   }
+
+   private void guard() {
+      if (ticks % 10 == 0) particles(landing.getY() + 1);
+      if (ticks % 20 != 0) return;
+      List<ServerPlayer> near = SupplyDrop.players(level).stream()
+         .filter(p -> p.position().distanceTo(Vec3.atCenterOf(landing)) <= config.guardRadius).toList();
+      if (!(level.getBlockEntity(landing) instanceof BarrelBlockEntity)) {
+         // Crystals and TNT are part of the fight: put the empty barrel back.
+         barrel = null;
+         placeBarrel(landing);
+      }
+      String timer;
+      if (near.isEmpty()) {
+         int left = sitTicks() - ticks; // only counts while nobody is there
+         if (left <= 0) {
+            broadcast(plain("Nobody guarded the " + what() + ", so it has disappeared.", ChatFormatting.GRAY));
+            finish();
+            return;
+         }
+         if (guarded) broadcast(plain("Nobody is guarding the " + what() + "! Its countdown is paused at " + DropSpot.clock(guardLeft) + ".", ChatFormatting.YELLOW));
+         guarded = false;
+         timer = guardStarted ? "paused at " + DropSpot.clock(guardLeft) : "locked, get there first";
+      } else {
+         ticks = 0;
+         if (!guardStarted) {
+            guardStarted = true;
+            String who = near.getFirst().getGameProfile().name();
+            broadcast(ultraTag().append(plain(who + " reached the " + what() + "! It unlocks in " + DropSpot.clock(guardLeft) + " at ", ChatFormatting.YELLOW))
+               .append(plain(coords(), ChatFormatting.WHITE)).append(plain(". Go and fight for it!", ChatFormatting.YELLOW)));
+            tellOtherWorlds(ultraNews(who + " is guarding the " + what() + ". It unlocks in " + DropSpot.clock(guardLeft) + " at"));
+            for (ServerPlayer p : level.players()) sound(p, SoundEvents.ENDER_DRAGON_GROWL, 1.3f);
+         } else if (!guarded) {
+            broadcast(plain("The " + what() + " is being guarded again. It unlocks in " + DropSpot.clock(guardLeft) + ".", ChatFormatting.YELLOW));
+         }
+         guarded = true;
+         int before = guardLeft;
+         guardLeft = Math.max(0, guardLeft - 20);
+         if (before > 1200 && guardLeft <= 1200) broadcast(plain("The " + what() + " unlocks in 1 minute!", ChatFormatting.RED));
+         if (guardLeft == 0) {
+            unlock();
+            return;
+         }
+         timer = "unlocks in " + DropSpot.clock(guardLeft);
+      }
+      label.setCustomName(plain(theme.name + " ", color).copy().append(plain(timer, ChatFormatting.WHITE)));
+      updateBars(timer, guardLeft / (float)(theme.guardMinutes * 60 * 20), BossEvent.BossBarColor.RED);
+   }
+
+   void unlock() {
+      guardLeft = 0;
+      ticks = 0;
+      if (level.getBlockEntity(landing) instanceof BarrelBlockEntity box) fill(box);
+      level.playSound(null, landing, SoundEvents.CHEST_OPEN, SoundSource.BLOCKS, 1f, 0.8f);
+      broadcast(ultraTag().append(plain("The " + what() + " is unlocked! ", ChatFormatting.GREEN)).append(plain(coords(), ChatFormatting.WHITE))
+         .append(plain(". Gone in " + DropSpot.clock(sitTicks()) + ".", ChatFormatting.YELLOW)));
+      for (ServerPlayer p : level.players()) sound(p, SoundEvents.PLAYER_LEVELUP, 1.2f);
+   }
+
+   void lockedMessage(ServerPlayer p) {
+      p.sendOverlayMessage(plain("Locked. Guard it for " + DropSpot.clock(guardLeft) + " more.", ChatFormatting.RED));
    }
 
    // ------------------------------------------------------------------ on the ground
@@ -255,34 +370,38 @@ final class Drop {
 
    private void sit() {
       ticks++;
+      if (locked()) {
+         guard();
+         return;
+      }
       int left = sitTicks() - ticks;
       if (left <= 0) {
-         broadcast(plain("The supply drop has disappeared.", ChatFormatting.GRAY));
+         broadcast(plain("The " + what() + " has disappeared.", ChatFormatting.GRAY));
          finish();
          return;
       }
-      if (left == 1200) broadcast(plain("The supply drop disappears in 1 minute!", ChatFormatting.RED));
+      if (left == 1200) broadcast(plain("The " + what() + " disappears in 1 minute!", ChatFormatting.RED));
       if (ticks % 10 == 0) particles(landing.getY() + 1);
       if (ticks % 20 != 0) return;
       if (!(level.getBlockEntity(landing) instanceof BarrelBlockEntity box)) {
          barrel = null; // blown up: vanilla already spilled the loot
-         broadcast(plain("The supply drop was destroyed!", ChatFormatting.RED));
+         broadcast(plain("The " + what() + " was destroyed!", ChatFormatting.RED));
          finish();
          return;
       }
       if (box.isEmpty() && box.getEntitiesWithContainerOpen().isEmpty()) {
-         broadcast(plain("The supply drop has been cleaned out.", ChatFormatting.GRAY));
+         broadcast(plain("The " + what() + " has been cleaned out.", ChatFormatting.GRAY));
          finish();
          return;
       }
-      label.setCustomName(plain(NAME + " ", ChatFormatting.GOLD).copy().append(plain(DropSpot.clock(left), ChatFormatting.WHITE)));
+      label.setCustomName(plain(theme.name + " ", color).copy().append(plain(DropSpot.clock(left), ChatFormatting.WHITE)));
       updateBars("gone in " + DropSpot.clock(left), left / (float)sitTicks(), BossEvent.BossBarColor.GREEN);
    }
 
    void opened(ServerPlayer player) {
       if (firstOpener != null) return;
       firstOpener = player.getGameProfile().name();
-      broadcast(plain(firstOpener + " reached the supply drop first!", ChatFormatting.YELLOW));
+      broadcast(plain(firstOpener + " reached the " + what() + " first!", ChatFormatting.YELLOW));
    }
 
    // ------------------------------------------------------------------ ending
@@ -306,22 +425,22 @@ final class Drop {
       replaced = before;
       if (!(level.getBlockEntity(pos) instanceof BarrelBlockEntity box)) return null;
       ItemStack named = new ItemStack(Items.BARREL);
-      named.set(DataComponents.CUSTOM_NAME, Component.literal(NAME));
+      named.set(DataComponents.CUSTOM_NAME, Component.literal(theme.name));
       box.applyComponentsFromItemStack(named);
       return box;
    }
 
    private void takeBarrel() {
       if (barrel == null) return;
-      if (remove(level, barrel) && !replaced.isAir() && !(replaced.getBlock() instanceof DoublePlantBlock) && replaced.canSurvive(level, barrel)) {
+      if (remove(level, barrel, theme.name) && !replaced.isAir() && !(replaced.getBlock() instanceof DoublePlantBlock) && replaced.canSurvive(level, barrel)) {
          level.setBlock(barrel, replaced, Block.UPDATE_ALL);
       }
       barrel = null;
    }
 
    /** Deletes a supply barrel without spilling it. Leaves anything else alone. */
-   static boolean remove(ServerLevel level, BlockPos pos) {
-      if (!(level.getBlockEntity(pos) instanceof BarrelBlockEntity box) || box.getCustomName() == null || !NAME.equals(box.getCustomName().getString())) {
+   static boolean remove(ServerLevel level, BlockPos pos, String name) {
+      if (!(level.getBlockEntity(pos) instanceof BarrelBlockEntity box) || box.getCustomName() == null || !name.equals(box.getCustomName().getString())) {
          return false;
       }
       box.clearContent();
@@ -333,8 +452,9 @@ final class Drop {
    String status() {
       return switch (phase) {
          case SEARCHING -> "A supply drop is about to be announced.";
-         case FALLING -> "Supply drop at " + coords() + ", lands in " + DropSpot.clock(fallTicks() - ticks) + ".";
-         case LANDED -> "Supply drop at " + coords() + ", gone in " + DropSpot.clock(sitTicks() - ticks) + ".";
+         case FALLING -> theme.name + " at " + coords() + ", lands in " + DropSpot.clock(fallTicks() - ticks) + ".";
+         case LANDED -> locked() ? theme.name + " at " + coords() + ", locked. It unlocks after " + DropSpot.clock(guardLeft) + " more of guarding."
+            : theme.name + " at " + coords() + ", gone in " + DropSpot.clock(sitTicks() - ticks) + ".";
          case DONE -> "The supply drop is over.";
       };
    }
@@ -357,7 +477,7 @@ final class Drop {
             bar.addPlayer(p);
          }
          int blocks = distance(p);
-         bar.setName(Component.literal(NAME + "  ").withStyle(ChatFormatting.GOLD)
+         bar.setName(Component.literal(theme.name + "  ").withStyle(s -> s.withColor(this.color))
             .append(plain(coords(), ChatFormatting.WHITE))
             .append(plain("  " + (blocks < 5 ? "here" : blocks + "m " + direction(p)) + "  " + timer, ChatFormatting.YELLOW)));
          bar.setColor(color);
@@ -377,6 +497,10 @@ final class Drop {
       p.level().playSound(null, p.getX(), p.getY(), p.getZ(), sound, SoundSource.PLAYERS, 0.6f, pitch);
    }
 
+   private String what() {
+      return theme.special() ? theme.name + " loot" : theme.name.toLowerCase(Locale.ROOT);
+   }
+
    private String coords() {
       return landing.getX() + " " + landing.getY() + " " + landing.getZ();
    }
@@ -387,6 +511,10 @@ final class Drop {
 
    private String direction(ServerPlayer p) {
       return DropSpot.compass(landing.getX() + 0.5 - p.getX(), landing.getZ() + 0.5 - p.getZ());
+   }
+
+   private static Component plain(String text, TextColor color) {
+      return Component.literal(text).withStyle(s -> s.withColor(color).withBold(false));
    }
 
    private static Component plain(String text, ChatFormatting color) {

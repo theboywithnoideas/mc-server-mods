@@ -1,6 +1,7 @@
 package com.supplydrop;
 
 import com.google.gson.Gson;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -14,6 +15,7 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -33,6 +35,7 @@ public final class SupplyDrop implements ModInitializer {
    private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve("supplydrop.json");
    private static final Gson GSON = new Gson();
    private static final int SPOTS_TO_TRY = 16;
+   private static final String ULTRA = "ultra";
 
    private static DropConfig config = new DropConfig();
    private static MinecraftServer server;
@@ -45,6 +48,7 @@ public final class SupplyDrop implements ModInitializer {
    private static final class State {
       int waited;
       String world;
+      String name = "Supply Drop";
       int x;
       int z;
       int bottomY;
@@ -70,6 +74,10 @@ public final class SupplyDrop implements ModInitializer {
       UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
          if (drop == null || player.isSpectator() || !(level instanceof ServerLevel l) || !drop.isBarrel(l, hit.getBlockPos())) return InteractionResult.PASS;
          if (drop.phase != Drop.Phase.LANDED) return InteractionResult.FAIL;
+         if (drop.locked()) {
+            if (player instanceof ServerPlayer p) drop.lockedMessage(p);
+            return InteractionResult.FAIL;
+         }
          if (player instanceof ServerPlayer p && !p.isSecondaryUseActive()) drop.opened(p);
          return InteractionResult.PASS;
       });
@@ -77,7 +85,12 @@ public final class SupplyDrop implements ModInitializer {
          drop == null || !(level instanceof ServerLevel l) || !drop.isBarrel(l, pos));
       CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> dispatcher.register(Commands.literal("supplydrop")
          .executes(c -> status(c.getSource()))
-         .then(Commands.literal("now").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> now(c.getSource())))
+         .then(Commands.literal("now").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> now(c.getSource(), null))
+            .then(Commands.argument("theme", StringArgumentType.greedyString())
+               .suggests((c, b) -> SharedSuggestionProvider.suggest(config.themes.stream().map(t -> t.name), b))
+               .executes(c -> now(c.getSource(), StringArgumentType.getString(c, "theme")))))
+         .then(Commands.literal("ultra").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> now(c.getSource(), ULTRA)))
+         .then(Commands.literal("unlock").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> unlock(c.getSource())))
          .then(Commands.literal("cancel").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> cancel(c.getSource())))
          .then(Commands.literal("reload").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(c -> {
             config = DropConfig.load(CONFIG);
@@ -100,19 +113,20 @@ public final class SupplyDrop implements ModInitializer {
          drop.tick();
          if (drop.phase == Drop.Phase.DONE) drop = null;
       }
+      if (drop != null && drop.theme.ultraRare()) return; // the next drop waits until the fight is over
       ServerLevel level = busiestWorld();
       if (level == null || players(level).size() < config.minPlayers) return;
       if (waited < intervalTicks()) waited++;
-      if (waited >= intervalTicks() && drop == null) launch(level);
+      if (waited >= intervalTicks() && drop == null) launch(level, config.pickTheme(new Random()));
    }
 
    private static int intervalTicks() {
       return (int)(config.intervalMinutes * 60 * 20);
    }
 
-   private static void launch(ServerLevel level) {
+   private static void launch(ServerLevel level, DropConfig.Theme theme) {
       List<DropSpot.Point> where = players(level).stream().map(p -> new DropSpot.Point(p.getX(), p.getZ())).toList();
-      drop = new Drop(level, config, DropSpot.candidates(where, config.minDistance, config.maxDistance, SPOTS_TO_TRY, new Random()));
+      drop = new Drop(level, config, theme, DropSpot.candidates(where, config.minDistance, config.maxDistance, SPOTS_TO_TRY, new Random()));
       waited = 0;
    }
 
@@ -131,7 +145,7 @@ public final class SupplyDrop implements ModInitializer {
    }
 
    /** Players who can actually go for the loot. */
-   private static List<ServerPlayer> players(ServerLevel level) {
+   static List<ServerPlayer> players(ServerLevel level) {
       return level.players().stream().filter(p -> p.isAlive() && (p.gameMode() == GameType.SURVIVAL || p.gameMode() == GameType.ADVENTURE)).toList();
    }
 
@@ -160,7 +174,7 @@ public final class SupplyDrop implements ModInitializer {
       return 1;
    }
 
-   private static int now(CommandSourceStack source) {
+   private static int now(CommandSourceStack source, String name) {
       ServerLevel level = busiestWorld();
       if (drop != null) {
          source.sendFailure(Component.literal("There is already a supply drop out. Use /supplydrop cancel first."));
@@ -170,8 +184,32 @@ public final class SupplyDrop implements ModInitializer {
          source.sendFailure(Component.literal("Nobody is playing in survival mode in the supply drop world."));
          return 0;
       }
-      launch(level);
-      source.sendSuccess(() -> Component.literal("Supply drop on its way."), true);
+      List<DropConfig.Theme> ultras = config.themes.stream().filter(DropConfig.Theme::ultraRare).toList();
+      DropConfig.Theme theme;
+      if (name == null) {
+         theme = config.pickTheme(new Random());
+      } else if (name.equals(ULTRA) && !ultras.isEmpty()) {
+         theme = DropConfig.pick(ultras, new Random());
+      } else {
+         theme = config.themes.stream().filter(t -> t.name.equalsIgnoreCase(name)).findFirst().orElse(null);
+      }
+      if (theme == null) {
+         source.sendFailure(Component.literal("Unknown drop. Pick one of: " + String.join(", ", config.themes.stream().map(t -> t.name).toList())));
+         return 0;
+      }
+      launch(level, theme);
+      source.sendSuccess(() -> Component.literal(theme.name + " on its way."), true);
+      return 1;
+   }
+
+   /** Skips the guard time, for testing. */
+   private static int unlock(CommandSourceStack source) {
+      if (drop == null || drop.phase != Drop.Phase.LANDED || !drop.locked()) {
+         source.sendFailure(Component.literal("There is no locked drop on the ground."));
+         return 0;
+      }
+      drop.unlock();
+      source.sendSuccess(() -> Component.literal("Drop unlocked."), true);
       return 1;
    }
 
@@ -197,6 +235,7 @@ public final class SupplyDrop implements ModInitializer {
       st.waited = waited;
       if (drop != null && drop.landing != null && drop.phase != Drop.Phase.DONE) {
          st.world = drop.level.dimension().identifier().toString();
+         st.name = drop.theme.name;
          st.x = drop.landing.getX();
          st.z = drop.landing.getZ();
          st.bottomY = drop.landing.getY();
@@ -219,7 +258,7 @@ public final class SupplyDrop implements ModInitializer {
          if (level == null) return;
          level.getChunk(st.x >> 4, st.z >> 4);
          for (int y = st.bottomY; y <= st.topY; y++) {
-            if (Drop.remove(level, new BlockPos(st.x, y, st.z))) LOGGER.info("Removed a supply drop left over from a crash at {} {} {}", st.x, y, st.z);
+            if (Drop.remove(level, new BlockPos(st.x, y, st.z), st.name)) LOGGER.info("Removed a supply drop left over from a crash at {} {} {}", st.x, y, st.z);
          }
          saveState();
       } catch (Exception e) {
