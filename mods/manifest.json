@@ -1,5 +1,5 @@
 {
-  "version": "AI Chat 2.0.0: free Gemini instead of paid Claude",
+  "version": "Server Worlds 1.1.4: nether portals work in custom survival worlds",
   "files": [
     {
       "name": "ClaudeChat-Fabric-2.0.0+26.3.jar",
@@ -14,8 +14,8 @@
       "sha256": "aed02515b3baef1a06c6bcc050182b69aa8248ee115b2ecde5e1d5a61994c345"
     },
     {
-      "name": "ServerWorlds-Fabric-1.1.3+26.3.jar",
-      "sha256": "2583ac683e06437aa57bcc0da349c21d2babcfee1f7b4962a6acad1fafb97850"
+      "name": "ServerWorlds-Fabric-1.1.4+26.3.jar",
+      "sha256": "9546b4b1b6c5f20722089a50b0273949fbccca6e6543be8406760a80d46b2327"
     }
   ]
 }
